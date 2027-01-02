@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Memory Agent</title>
+<style>
+body{font-family:Arial;max-width:1100px;margin:40px auto;padding:0 20px;background:#111827;color:#f3f4f6}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+.card{background:#1f2937;padding:20px;border-radius:12px}
+input,textarea,button{width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border-radius:8px}
+input,textarea{background:#111827;color:white;border:1px solid #374151}
+.message,.memory{padding:10px;margin:10px 0;border-radius:8px}
+.user{background:#374151}.assistant{background:#243b53}
+.memory{border-bottom:1px solid #374151}
+.small{font-size:12px;color:#9ca3af}
+</style>
+</head>
+<body>
+<h1>Personalized Agent with Long-Term Memory</h1>
+<p>FastAPI + Groq + PostgreSQL + pgvector + local embeddings</p>
+<div class="grid">
+  <div class="card">
+    <input id="userId" value="demo_user" placeholder="User ID">
+    <div id="chat"></div>
+    <textarea id="message" rows="4" placeholder="Write a message"></textarea>
+    <button onclick="sendMessage()">Send</button>
+  </div>
+  <div class="card">
+    <h3>Stored Memories</h3>
+    <button onclick="loadMemories()">Refresh</button>
+    <button onclick="deleteAll()">Delete All</button>
+    <div id="memories"></div>
+  </div>
+</div>
+<script>
+function addMsg(role,text){
+  const d=document.createElement("div");
+  d.className="message "+role;
+  d.textContent=role.toUpperCase()+": "+text;
+  document.getElementById("chat").appendChild(d);
+}
+async function sendMessage(){
+  const user_id=document.getElementById("userId").value.trim();
+  const message=document.getElementById("message").value.trim();
+  if(!user_id||!message)return;
+  addMsg("user",message);
+  document.getElementById("message").value="";
+  const r=await fetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({user_id,message})});
+  const data=await r.json();
+  addMsg("assistant",r.ok?data.answer:JSON.stringify(data));
+  await loadMemories();
+}
+async function loadMemories(){
+  const user=document.getElementById("userId").value.trim();
+  const r=await fetch("/memories/"+encodeURIComponent(user));
+  const data=await r.json();
+  const c=document.getElementById("memories"); c.innerHTML="";
+  for(const m of data.memories){
+    const d=document.createElement("div"); d.className="memory";
+    d.innerHTML="<div>"+m.content+"</div><div class='small'>"+m.memory_type+
+      " | importance="+m.importance.toFixed(2)+" | active="+m.active+"</div>";
+    const b=document.createElement("button"); b.textContent="Delete";
+    b.onclick=async()=>{await fetch(`/memories/${encodeURIComponent(user)}/${m.id}`,{method:"DELETE"});loadMemories();};
+    d.appendChild(b); c.appendChild(d);
+  }
+}
+async function deleteAll(){
+  const user=document.getElementById("userId").value.trim();
+  await fetch("/memories/"+encodeURIComponent(user),{method:"DELETE"});
+  loadMemories();
+}
+loadMemories();
+</script>
+</body>
+</html>
